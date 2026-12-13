@@ -1,0 +1,30 @@
+name: App Feedback or Bug Report
+description: Share feedback, suggest a feature, or report an issue with TextToSQLApp
+title: "[Feedback]: "
+labels: ["feedback"]
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Type of feedback
+      options:
+        - Bug / SQL error
+        - Setup or connection issue
+        - Feature request
+        - General feedback
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      placeholder: v2.1.0
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+      description: Share what happened or what you would like improved (do not paste your API key).
+    validations:
+      required: true
