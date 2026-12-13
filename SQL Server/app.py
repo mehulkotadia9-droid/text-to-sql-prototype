@@ -334,6 +334,93 @@ def query():
     )
 
 # Start the Flask development server
+
+import sys
+
+def get_env_path():
+    if getattr(sys, 'frozen', False):
+        return os.path.join(os.path.dirname(sys.executable), ".env")
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env")
+
+@app.route('/settings', methods=['GET', 'POST'])
+def settings():
+    global gemini_client
+    status_msg = None
+    status_ok = True
+    env_path = get_env_path()
+
+    db_server = os.getenv("DB_SERVER", "localhost")
+    db_name = os.getenv("DB_NAME", "AdventureWorks2025")
+    api_key = os.getenv("GEMINI_API_KEY", "")
+
+    if request.method == 'POST':
+        action = request.form.get("action", "save")
+        db_server = request.form.get("db_server", "localhost").strip()
+        db_name = request.form.get("db_name", "AdventureWorks2025").strip()
+        api_key = request.form.get("gemini_api_key", "").strip()
+
+        if action == "save":
+            with open(env_path, "w") as ef:
+                ef.write(f"DB_SERVER={db_server}\n")
+                ef.write(f"DB_NAME={db_name}\n")
+                ef.write("DB_TRUSTED_CONNECTION=yes\n")
+                ef.write(f"GEMINI_API_KEY={api_key}\n")
+
+            os.environ["DB_SERVER"] = db_server
+            os.environ["DB_NAME"] = db_name
+            os.environ["GEMINI_API_KEY"] = api_key
+            gemini_client = genai.Client(api_key=api_key) if api_key else None
+            status_msg = "Settings saved! Your database and Gemini key are active."
+            status_ok = True
+
+        elif action == "test":
+            checks = []
+            # 1. Test SQL Server connection with entered values
+            try:
+                test_conn_str = (
+                    f"DRIVER={{ODBC Driver 18 for SQL Server}};"
+                    f"SERVER={db_server};"
+                    f"DATABASE={db_name};"
+                    f"Trusted_Connection=yes;"
+                    f"TrustServerCertificate=yes;"
+                )
+                conn = pyodbc.connect(test_conn_str, timeout=5)
+                cursor = conn.cursor()
+                cursor.execute("SELECT DB_NAME()")
+                connected_db = cursor.fetchone()[0]
+                cursor.close()
+                conn.close()
+                checks.append(f"SQL Server OK (Connected to {connected_db})")
+            except Exception as e:
+                checks.append(f"SQL Server Failed: {e}")
+                status_ok = False
+
+            # 2. Test Gemini API key if provided
+            if not api_key:
+                checks.append("Gemini API Key: Missing (AI fallback disabled)")
+            else:
+                try:
+                    test_client = genai.Client(api_key=api_key)
+                    test_client.models.generate_content(
+                        model="gemini-3.5-flash-lite",
+                        contents="Reply with OK"
+                    )
+                    checks.append("Gemini API OK (gemini-3.5-flash-lite ready)")
+                except Exception as e:
+                    checks.append(f"Gemini API Failed: {e}")
+                    status_ok = False
+
+            status_msg = " | ".join(checks)
+
+    return render_template(
+        "settings.html",
+        db_server=db_server,
+        db_name=db_name,
+        gemini_api_key=api_key,
+        status_msg=status_msg,
+        status_ok=status_ok
+    )
+
 if __name__ == '__main__':
     print("Connected Schema Tables:", list(get_database_schema().keys())[:5])
     app.run(debug=True)
